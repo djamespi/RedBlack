@@ -34,29 +34,29 @@ public:
         if (gtop_right && ptoc_right) {
             zigleft(par);
             cout << "ZIGLEFT " << par->elem << endl;
-            par->color = "black";
-            gp->color = "red";
-            n->color = "red";
+            par->is_red = false;
+            gp->is_red = true;
+            n->is_red = true;
         } else if (!gtop_right && !ptoc_right) {
             zigright(par);
             cout << "ZIGRIGHT " << par->elem << endl;
-            par->color = "black";
-            gp->color = "red";
-            n->color = "red";
+            par->is_red = false;
+            gp->is_red = true;
+            n->is_red = true;
         } else if (gtop_right && !ptoc_right) {
             zigright(n);
             zigleft(n);
             cout << "ZIGZAGLEFT" << n->elem << endl;
-            n->color = "black";
-            gp->color = "red";
-            par->color = "red";
+            n->is_red = false;
+            gp->is_red = true;
+            par->is_red = true;
         } else {
             zigleft(n);
             zigright(n);
             cout << "ZIGZAGRIGHT" << n->elem << endl;
-            n->color = "black";
-            gp->color = "red";
-            par->color = "red";
+            n->is_red = false;
+            gp->is_red = true;
+            par->is_red = true;
         }
 
 
@@ -67,12 +67,12 @@ public:
         node* gp = par->parent;
         node* uncle = sibling(par);
 
-        par->color = "black";
-        uncle->color = "black";
+        par->is_red = false;
+        uncle->is_red = false;
         if (gp == root) {
-            gp->color = "black";
+            gp->is_red = false;
         } else {
-            gp->color = "red";
+            gp->is_red = true;
         }
 
         return gp;
@@ -97,20 +97,19 @@ public:
     }
 
     void rebalance(node* n) {
-        while (n->color == "red" && n->parent->color == "red") {
+        while (n->is_red && n->parent->is_red) {
             cout << "DOUBLE RED!!!" << endl;
             print();
-            node* par = n->parent;
-            if (sibling(par) == NULL) {
+            node* uncle = sibling(n->parent);
+            if (uncle == NULL) {
                 restructure(n);
-            } else if (sibling(par)->color == "red") {
+                break;
+            }
+            if (uncle->is_red) {
                 n = recolor(n);
-                if (n->parent == NULL) {
-                    break;
-                }
-
             } else {
                 restructure(n);
+                break;
             }
         }
     }
@@ -177,7 +176,7 @@ public:
         n->elem = num;
 
         if (root == NULL) {
-            n->color = "black";
+            n->is_red = false;
             root = n;
             size++;
             return num;
@@ -198,7 +197,7 @@ public:
             }
         }
 
-        n->color = "red";
+        n->is_red = true;
         n->parent = prev;
         if (prev->elem > num) {
             prev->left = n;
@@ -210,14 +209,250 @@ public:
         size++;
         return num;
     }
-    int remove(int num) override {
 
-        return 0;
+    void removeNode(node* n) {
+        if (n->is_red) {
+            cout << "Removed node is RED (just remove)" << endl;
+            // do nothing
+            node* par = n->parent;
+            if (par->right == n) {
+                par->right = NULL;
+            } else {
+                par->left = NULL;
+            }
+        } else if (n->left || n->right) {
+            cout << "Removed node is BLACK w/ RED CHILD" << endl;
+            node* child = n->left ? n->left : n->right;
+            if (n == root) {
+                root = child;
+                child->parent = NULL;
+                child->is_red = false;
+            } else {
+                node* par = n->parent;
+                if (par->right == n) {
+                    par->right = child;
+                } else {
+                    par->left = child;
+                }
+                child->parent = par;
+                child->is_red = false;
+            }
+        } else {
+            double_black_remedy(n);
+            return;
+        }
+        delete n;
     }
 
-    node* search(int num) override {
+    bool remove(int num) override {
+        node* curr = root;
+        while(curr) {
+            if (curr->elem == num) {
+                break;
+            }
+            if (curr->elem > num) {
+                curr = curr->left;
+            } else {
+                curr = curr->right;
+            }
+        }
+
+        if (!curr) {
+            return false;
+        }
+
+        if (curr->left && curr->right) {
+            node* temp = curr;
+            curr = curr->right;
+            while (curr->left) {
+                curr = curr->left;
+            }
+            temp->elem = curr->elem;
+        }
+
+        if (curr == root) {
+            root = NULL;
+            delete curr;
+
+        } else {
+            removeNode(curr);
+        }
+
+        size--;
+        return true;
+    }
+
+    void double_black_remedy(node* n) {
+        node* db = n;
+        while (db != root) {
+            node* sib = sibling(db);
+            if (sib->is_red) {
+                cout << "DOUBLE BLACK!!! Sibling is RED" << endl;
+                rotate(db, sib);
+                return;
+            }
+            bool* colorArr = childrenColor(sib);
+            if (!colorArr[0] && !colorArr[1]) {
+                cout << "DOUBLE BLACK!!! Sibling is BLACK w/ BLACK CHILD" << endl;
+                db = recolor_r(db, sib);
+                if (db) {
+                    continue;
+                }
+                return;
+            }
+            cout << "DOUBLE BLACK!!! Sibling is BLACK w/ RED CHILD" << endl;
+            restruct_r(db, sib);
+            return;
+        }
+    }
+
+    bool* childrenColor(node* n) {
+        bool* arr = new bool[2];
+        if (n->left) {
+            if (n->left->is_red) {
+                arr[0] = true;
+            } else {
+                arr[0] = false;
+            }
+        } else {
+            arr[0] = false;
+        }
+
+        if (n->right) {
+            if (n->right->is_red) {
+                arr[1] = true;
+            } else {
+                arr[1] = false;
+            }
+        } else {
+            arr[1] = false;
+        }
+
+        return arr;
+    }
+
+    void zigzagleft(node* n) {
+        zigright(n);
+        zigleft(n);
+    }
+
+    void zigzagright(node* n) {
+        zigleft(n);
+        zigright(n);
+    }
+
+    void restruct_r(node* db, node* sib) {
+        node* par = sib->parent;
+
+        bool par_is_red = par->is_red;
+
+        bool ptos_right;
+        bool* dbChildren = childrenColor(db);
+        if (par->right == sib) {
+            ptos_right = true;
+            if (!dbChildren[0] && !dbChildren[1]) {
+                par->left = NULL;
+                delete db;
+            }
+        } else {
+            ptos_right = false;
+            if (!dbChildren[0] && !dbChildren[1]) {
+                par->right = NULL;
+                delete db;
+            }
+        }
+
+
+        bool* color = childrenColor(sib);
+        node * child;
+        if (color[0] && color[1]) {
+            child = ptos_right ? sib->right : sib->left;
+        } else {
+            child = color[0] ? sib->left : sib->right;
+        }
+        if (ptos_right) {
+            if (sib->right == child) {
+                zigleft(sib);
+                sib->is_red = par_is_red;
+                par->is_red = false;
+                child->is_red = false;
+
+            } else {
+                zigzagleft(child);
+                child->is_red = par_is_red;
+                sib->is_red = false;
+                par->is_red = false;
+            }
+        } else {
+            if (sib->right == child) {
+                zigzagright(child);
+                child->is_red = par_is_red;
+                sib->is_red = false;
+                par->is_red = false;
+            } else {
+                zigright(sib);
+                sib->is_red = par_is_red;
+                par->is_red = false;
+                child->is_red = false;
+            }
+        }
 
     }
+
+    node* recolor_r(node* db, node* sib) {
+        node* par = sib->parent;
+        bool* color = childrenColor(db);
+        if (par->right == sib) {
+            if (!color[0] && !color[1]) {
+                par->left = NULL;
+                delete db;
+            }
+        } else {
+            if (!color[0] && !color[1]) {
+                par->right = NULL;
+                delete db;
+            }
+        }
+
+        if (par->is_red) {
+            sib->is_red = true;
+            par->is_red = false;
+            return NULL;
+        }
+        sib->is_red = true;
+        return par;
+
+    }
+
+    void rotate(node* db, node* sib) {
+        node* par = sib->parent;
+        bool ptoc_right;
+        bool* dbColor = childrenColor(db);
+        if (par->right == sib) {
+            ptoc_right = true;
+            if (!dbColor[0] && !dbColor[1]) {
+                par->left = NULL;
+                delete db;
+            }
+        } else {
+            ptoc_right = false;
+            if (!dbColor[0] && !dbColor[1]) {
+                par->right = NULL;
+                delete db;
+            }
+        }
+        if (ptoc_right) {
+            zigleft(sib);
+            sib->is_red = false;
+            par->is_red = true;
+        } else {
+            zigright(sib);
+            sib->is_red = false;
+            par->is_red = true;
+        }
+    }
+
+
 
     void printRecursive(node* curr, string indent, bool last) {
         if (curr != NULL) {
@@ -229,7 +464,7 @@ public:
                 cout << "L----";
                 indent += "|  ";
             }
-            cout << curr->elem << " - " << curr->color << endl;
+            cout << curr->elem << " - " << (curr->is_red ? "red" : "black") << endl;
             printRecursive(curr->left, indent, false);
             printRecursive(curr->right, indent, true);
         }
@@ -245,3 +480,7 @@ public:
     }
 
 };
+
+// i 50 i 25 i 75 i 15 i 35 i 65 i 90 i 10 i 85 i 80 i 78
+// r 10 r 78
+// r 15
